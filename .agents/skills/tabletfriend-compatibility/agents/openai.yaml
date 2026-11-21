@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tablet Friend Compatibility"
+  short_description: "Preserve WPF and Rust behavior with evidence"
+  default_prompt: "Use $tabletfriend-compatibility to implement or review this change against Tablet Friend's existing behavior and regression tests."

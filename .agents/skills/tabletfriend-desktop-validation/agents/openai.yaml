@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tablet Friend Desktop Validation"
+  short_description: "Verify native toolbar behavior on real desktops"
+  default_prompt: "Use $tabletfriend-desktop-validation to run the relevant acceptance checks and report platform evidence and untested scenarios."
