@@ -6,6 +6,8 @@ Planning baseline: repository commit `057f751`, reviewed 21 November 2026. This 
 
 Rebuild Tablet Friend in Rust with egui, keeping its compact toolbar UI, existing layouts and themes, and complete feature inventory. Produce native x64 and ARM64 releases for Windows, macOS, and Linux. Keep the WPF application available while the replacement is developed and tested alongside it.
 
+Extend the Rust replacement with YAML-configurable tool-specific control sections and sliders. These are new rebuild requirements in addition to C# feature parity; they are not changes to the shipping WPF application.
+
 Use a shared Rust domain model and egui UI with separate native desktop adapters. Treat the toolbar as an interactive, nonactivating desktop panel: tapping it must leave the drawing or editing application ready to receive the generated keys. This is the defining architectural requirement.
 
 All six executable targets are feasible Rust targets. Identical desktop behavior everywhere is a separate requirement with unresolved platform constraints. In particular, macOS reserved-edge docking and unrestricted Wayland desktop integration cannot currently be promised. These are early feasibility gates, not features to silently remove. A floating-only or manual-switching fallback is a degraded mode, not full parity. [Rust target support](https://doc.rust-lang.org/stable/rustc/platform-support.html)
@@ -31,6 +33,35 @@ All six executable targets are feasible Rust targets. Identical desktop behavior
 Application source references above are relative to `TabletFriend/TabletFriend/`. Regression tests are in `TabletFriend/TabletFriend.Tests/`.
 
 The current docking menu and `dock` action expose left, right, and top. Bottom docking exists in internal code/tests but is deliberately absent from the menu. Preserve existing saved-state compatibility; exposing bottom docking is a separately tested improvement. Do not use stale sample comments as the specification when the schema and runtime disagree.
+
+**New Rust features: tool controls and sliders**
+
+Selecting a tool in the toolbar must be able to reveal controls configured for that tool. For example, selecting **Oils** can run its configured tool-selection action and show **Size**, **Loading**, **Oiliness**, and **Rotation** controls. Tool names, selection actions, control labels, grouping, ordering, and bindings belong in YAML; none of these examples should be hard-coded to one drawing application.
+
+Support sliders both in the main toolbar and inside tool-specific sections. Existing buttons, spacers, and press-and-hold controls must remain usable alongside them. Existing layouts without these additions retain their current appearance and behavior.
+
+Proposed interaction design, to confirm during the UI prototype:
+
+- Keep tool selectors visible and show one selected tool's controls in a section after the main controls, below them in the vertical toolbar. Selecting another tool replaces that section. Re-selecting the active tool keeps its section open; a separate collapse affordance hides the section without changing the drawing application's tool.
+- Distinguish the toolbar's selected section from the drawing application's actual selected tool. Selection in another application's UI cannot automatically update Tablet Friend without a verified integration. Likewise, successfully sending a shortcut does not confirm that the application accepted it.
+- Keep section selection and slider values scoped to their layout/tool/control identities. Retain them when switching sections within the loaded layout, without emitting actions while restoring UI state. Reset on layout reload initially; persistence across reloads or restarts requires an explicit design and must not imply synchronization with the drawing app.
+- Repack and resize the toolbar when a section changes, respecting docking, work-area reservation, available screen space, and DPI. Provide scrolling or another usable overflow treatment when expanded controls do not fit. Tool selection and slider dragging must preserve target-app focus.
+
+The YAML contract must cover the following. Final field names and nesting should be agreed with the schema and model implementation; this is not executable YAML for the current C# parser.
+
+| Configuration | Required behavior |
+| --- | --- |
+| Tool selector and section | Stable identifiers, label/icon, optional selection action or ordered actions, and an ordered collection of controls to reveal |
+| Slider identity and presentation | Stable identifier, label, cell size, horizontal/vertical orientation, and optional displayed unit/value format |
+| Slider range | Finite minimum, maximum, positive step, and initial local value; validate ordering, bounds, and step alignment; clamp at endpoints by default |
+| Slider binding | Explicitly describe how movement affects the target app, independently of its visual range |
+| Update timing | Live updates with bounded dispatch rate, or commit on pointer release; initialization, repainting, and restoring state never emit actions |
+
+Resolve the slider binding mechanism during feasibility work. Two candidate modes are configurable increase/decrease shortcuts per step, and an absolute-value command/integration receiving the slider's numeric value. A visual range of 0–100 does not mean an application's setting is a percentage or that a single shortcut changes it by one. Relative shortcuts cannot establish the current application value; show a local/relative indication rather than presenting it as a confirmed measurement. For absolute bindings, prove the target app accepts the supplied value, define numeric formatting and substitution, and distinguish requested values from confirmed readback. Do not promise that size, loading, oiliness, or rotation can be controlled in a particular application until its binding has been demonstrated. Decide the initial supported binding mode before implementation; automatic application readback is a separate integration capability.
+
+Slider execution must track the active pointer and target context, preserve action order, and avoid an unbounded queue during fast dragging. Coalesce absolute-value updates to the newest pending value; for relative bindings, preserve the required net step delta rather than dropping arbitrary increments. Cancel pending work on tool/layout changes, hide/collapse, capture loss, target-app changes, permission loss, and shutdown. Release any gesture-owned keys without disturbing another control's modifier ownership. On failed or interrupted delivery, do not continue displaying the value as confirmed or silently replay commands into a different app. Define whether already delivered changes remain in effect; cancellation must not imply automatic rollback of external application state.
+
+Use themed, touch-sized slider tracks and handles with visible labels and values where useful. Expose accessible names, ranges, and values. Test mouse, touch, and pen independently, including a finger adjusting a slider while a pen is used in the target app. Decide rotation wrapping and nonlinear/logarithmic scaling separately if a real binding needs them; the initial contract uses linear, clamped ranges.
 
 **UI direction**
 
@@ -75,9 +106,9 @@ Create a Cargo workspace under `rust/` initially. Suggested boundaries:
 
 | Crate/module | Responsibility |
 | --- | --- |
-| `tabletfriend-core` | Layout/theme models, packing, parsed action tree, press/hold state machines, key ownership, app matching, visibility policy; no native UI dependencies |
+| `tabletfriend-core` | Layout/theme models, packing, parsed action tree, press/hold state machines, key ownership, tool-section selection, slider range/value/binding state, app matching, visibility policy; no native UI dependencies |
 | `tabletfriend-config` | YAML compatibility loader, schema/runtime validation, embedded asset catalog, paths, settings, migration, file watching and transactional reload |
-| `tabletfriend-ui` | Shared egui toolbar/widgets, menus, settings and diagnostics; renders state and emits commands |
+| `tabletfriend-ui` | Shared egui toolbar/widgets, tool sections and sliders, menus, settings and diagnostics; renders state and emits commands |
 | `tabletfriend-platform` | Native shell, input, foreground app, monitors, docking, posture, tray, autostart and permissions; separate Windows/macOS/X11/Wayland modules |
 | `tabletfriend-app` | Startup, service wiring, event loop, action execution, background I/O, update service and orderly shutdown |
 
@@ -122,6 +153,8 @@ Keep `cmd` on Windows compatible with its existing `cmd.exe /C` behavior. Propos
 **Configuration, assets, and migration**
 
 Retain the current YAML fields and defaults. The loader must preserve declaration order and reject duplicate button names, unknown layout fields, invalid values, conflicting `action`/`actions`, and invalid press-and-hold combinations. Keep the schema and semantic parser aligned; schema validation alone cannot express all runtime rules.
+
+Introduce tool sections and sliders as explicit Rust layout extensions with a documented format/version boundary. Keep the C# schema and bundled layouts valid for WPF during coexistence; publish a Rust-specific schema and editor association when the new syntax is implemented. Rust must continue accepting legacy layouts. Keep new examples separately identified so they are not silently offered to the C# parser. Validate duplicate control identities, section structure/references, incompatible control options, finite slider ranges, positive steps, initial values, and binding requirements. Invalid new controls retain the last valid toolbar under the same transactional reload rules as existing layouts. Maintain legacy compatibility fixtures separately from new-feature fixtures.
 
 The current loader replaces tabs with two spaces before parsing, including tabs in scalar content. Capture this behavior in legacy compatibility fixtures before deciding whether a future version should change it. Preserve existing theme tolerance for unknown fields unless a separately versioned migration changes that policy. Include named colors, alpha colors, rounding, escaped label newlines, fonts, and icon aliases in the compatibility corpus.
 
@@ -170,8 +203,9 @@ Preserve opt-out update checks and user-initiated downloads. Select only the cor
 | 1. Shared core and compatibility | Workspace/toolchain/CI; ordered YAML loader; action parser; packing; theme model; input ownership; press-hold controller; fake backends; portable fixtures. | All bundled layouts pass schema and Rust semantic validation; existing supported syntax and behavioral test cases match; no native desktop needed for core tests. |
 | 2. Windows vertical slice | Render existing layouts/themes/icons; native nonactivating toolbar; real input; tray/context menus; drag/collapse/opacity; live reload and last-valid retention. | Windows x64 and ARM64 usable end to end; focused drawing application stays active during touch/pen shortcuts; no stuck keys in acceptance scenarios. |
 | 3. Windows parity and data | AppBar, app switching, posture autohide, saved settings, user folders/imports, autostart, installation and update UI. | Existing Windows desktop checklist passes; migration leaves originals intact; feature inventory has no unimplemented Windows rows. |
+| 3a. Tool sections and sliders | Implement the new Rust YAML schema/model, section selection, main-toolbar and per-tool sliders, validated bindings, state restoration, dispatch limits/cancellation, themed rendering, and examples. Prototype focus/capture and at least one real slider binding during milestone 0; establish model tests during milestone 1. | Selecting Oils reveals its configured controls; selecting another tool replaces them under the agreed interaction design. Standalone and contextual sliders work with demonstrated app bindings, preserve focus, and stop stale output on interruption. Legacy layouts remain valid; local values are clearly distinguished from application readback. |
 | 4. macOS and Linux integration | Finish AppKit/X11/Wayland adapters, permission UX, app identity mapping, text/key handling, fonts, platform examples and desktop packaging. Build on milestone 0 prototypes throughout earlier milestones to avoid late portability surprises. | Both architectures run per OS; supported Linux sessions are named and tested; unresolved capabilities are either implemented or explicitly accepted as product differences. |
-| 5. Hardening and release | Native hardware acceptance, visuals, accessibility, mixed DPI, suspend/resume, session failures, resource usage, signed packages, update/migration rehearsal and rollback documentation. | Six installable artifacts, native execution evidence, complete parity ledger, release provenance, and no unresolved critical input or data-loss defects. Only then make Rust the default. |
+| 5. Hardening and release | Native hardware acceptance, visuals, accessibility, mixed DPI, suspend/resume, session failures, resource usage, signed packages, update/migration rehearsal and rollback documentation. | Six installable artifacts, native execution evidence, complete parity ledger and new-feature acceptance including tool sections/sliders, release provenance, and no unresolved critical input or data-loss defects. Only then make Rust the default. |
 
 The first implementation change should contain the workspace, fake input core, minimal egui toolbar, and capability probes needed for milestone 0. It should not begin by porting every menu or replacing the existing release pipeline. Feasibility results determine the main host and the cost of desktop-specific integration.
 
@@ -179,12 +213,15 @@ The first implementation change should contain the workspace, fake input core, m
 
 Reuse the intent of the current test suite as a compatibility specification, with portable fixtures consumed by Rust and, where useful, the C# tests. Cover parser/schema agreement, packing rectangles, icon names, action order/cancellation, owner-aware key release, exact tap thresholds, retry failures, visibility transitions, focus fallback, stale reloads, migration conflicts, and shutdown. Add native adapter contract tests with simulated OS events; no ordinary unit test should inject keys into the developer's desktop.
 
+For the new Rust controls, add schema/runtime agreement tests and deterministic model tests for section selection, state isolation/restoration, slider bounds and step quantization, no output on initialization/repaint, configured update timing, rapid direction changes, bounded dispatch, partial failures, and cancellation after target/tool changes. Treat these as new-feature tests rather than expectations derived from WPF.
+
 Extend `docs/testing.md` into an OS/session/architecture checklist. Use disposable accounts/documents and opt out of autostart/update side effects during testing. Required desktop scenarios include:
 
 - Finger-held Ctrl while a pen draws in a target application, simultaneous buttons sharing Ctrl, lock/unlock taps, outside release, capture loss, and a real mouse right-click. Verify the target application remains active throughout.
 - Hide, collapse, theme/layout reload, dock/undock, quit, sleep/wake, permission revocation, and desktop-session disconnect while holding keys. Verify releases or a visible failure report and reliable recovery.
 - Automatic layout changes in ordinary and custom-drawn applications, unmatched-app fallback, and focus changes caused by opening menus/settings.
 - Docked work-area geometry, taskbar/panel changes, display removal/rotation, negative monitor coordinates, and mixed DPI. Check both positions and hit targets.
+- Select Oils and other configured tools, then expand/collapse or replace their sections. Check standalone and contextual sliders, themed labels/values, overflow, and docking reflow. Verify actual app responses for each documented binding and distinguish local values from readback. Drag with mouse, touch, and pen; interrupt with tool/layout/app changes, capture loss, hide/collapse, or permission revocation. Confirm no stale commands reach the new target and no gesture-owned keys remain held. Repeat on each supported OS/session with its demonstrated bindings.
 - Invalid/partial YAML saves, rename/deletion, corrupted icons, duplicate names, missing fonts, non-ASCII paths, and conflicting legacy assets. Keep last-valid output and preserve original files.
 - US and non-US keyboard layouts, Unicode typing, legacy command execution, denied input permissions, and elevated Windows targets. Test real applications rather than only event logs.
 - Fresh install, portable launch, autostart enable/disable, update download selection, clean uninstall of integration, and rollback with existing user content.
