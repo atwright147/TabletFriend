@@ -1,0 +1,203 @@
+# Blender sculpting layout for Tablet Friend (atwright147 fork, press-and-hold build).
+#
+# How to use:
+#   - Hover the pen over the viewport, then tap/hold buttons with your other thumb.
+#     Blender only accepts keys while the pointer is over the 3D viewport.
+#   - Ctrl / Shift / Alt: HOLD to use them, or TAP quickly to lock them on (tap again to unlock).
+#       Ctrl  = invert brush (e.g. Draw subtracts)
+#       Shift = smooth while held
+#   - Size / Strength: tap, move the pen to adjust, tap the pen to confirm (Esc cancels).
+#
+# Install: put this file in Documents\TabletFriend\layouts. It switches on automatically
+# when Blender is in front. No "cmd" actions are used, so this layout cannot run programs.
+
+layout_width: 4
+button_size: 16
+margin: 6
+min_opacity: 0.35
+max_opacity: 0.95
+
+app: blender
+
+buttons:
+
+  # ---- Modifiers (hold, or quick-tap to lock) ----
+  ctrl:
+    action: ctrl
+    press_and_hold: true
+    quick_press_toggle: true
+    size: 4,2
+    style: accent
+    text: "Ctrl\ninvert"
+  shift:
+    action: shift
+    press_and_hold: true
+    quick_press_toggle: true
+    size: 4,2
+    style: accent
+    text: "Shift\nsmooth"
+  alt:
+    action: alt
+    press_and_hold: true
+    quick_press_toggle: true
+    size: 4,2
+    style: outlined
+    text: Alt
+
+  spacer_modifiers:
+    spacer: true
+    size: 4,1
+
+  # ---- History ----
+  undo:
+    action: ctrl+z
+    size: 2,2
+    icon: undo
+    text: Undo (Ctrl+Z)
+  redo:
+    action: ctrl+shift+z
+    size: 2,2
+    icon: redo
+    text: Redo (Ctrl+Shift+Z)
+
+  # ---- Brush ----
+  brush_size:
+    action: f
+    size: 2,2
+    style: outlined
+    icon: brush-plus
+    text: Brush size (F)
+  brush_strength:
+    action: shift+f
+    size: 2,2
+    style: outlined
+    icon: opacity-plus
+    text: Brush strength (Shift+F)
+  brush_picker:
+    action: shift+space
+    size: 2,2
+    style: outlined
+    icon: palette
+    text: Brush assets (Shift+Space)
+  quick_favorites:
+    action: q
+    size: 2,2
+    style: outlined
+    icon: star
+    text: Quick Favorites (Q)
+
+  spacer_brush:
+    spacer: true
+    size: 4,1
+
+  # ---- Mask & visibility ----
+  mask_pie:
+    action: a
+    size: 2,2
+    icon: domino-mask
+    text: Mask pie (A)
+  mask_invert:
+    action: ctrl+i
+    size: 2,2
+    icon: invert-colors
+    text: Invert mask (Ctrl+I)
+  mask_clear:
+    action: alt+m
+    size: 2,2
+    icon: eraser
+    text: Clear mask (Alt+M)
+  hide_face_set:
+    action: h
+    size: 2,2
+    icon: eye-off
+    text: Hide face set under pointer (H)
+  show_all:
+    action: alt+h
+    size: 2,2
+    icon: eye
+    text: Show all (Alt+H)
+  multires_up:
+    action: alt+1
+    size: 1,2
+    style: outlined
+    text: "+"
+  multires_down:
+    action: alt+2
+    size: 1,2
+    style: outlined
+    text: "-"
+
+  spacer_mask:
+    spacer: true
+    size: 4,1
+
+  # ---- View ----
+  frame:
+    action: decimal
+    size: 2,2
+    icon: image-filter-center-focus
+    text: Frame selected (Numpad .)
+  persp_ortho:
+    action: num_pad5
+    size: 2,2
+    icon: cube-outline
+    text: Perspective / Ortho (Numpad 5)
+  view_pie:
+    action: oem3
+    size: 2,2
+    icon: axis-arrow
+    text: View pie (` key, US layout)
+  escape:
+    action: escape
+    size: 2,2
+    style: outlined
+    text: Esc
+
+  spacer_view:
+    spacer: true
+    size: 4,1
+
+  save:
+    action: ctrl+s
+    size: 4,1
+    style: outlined
+    icon: content-save
+    text: Save (Ctrl+S)
+
+  # ---- Docking (from the bundled layouts) ----
+  dock_left_from_right:
+    icon: dock-left
+    action: dock left
+    text: Dock left
+    visibility: docked_right
+    size: 2,2
+  undock_toolbar:
+    icon: dock-top
+    action: undock
+    text: Undock
+    visibility: docked
+    size: 2,2
+  dock_right_from_left:
+    icon: dock-right
+    action: dock right
+    text: Dock right
+    visibility: docked_left
+    size: 2,2
+  dock_left:
+    icon: dock-left
+    action: dock left
+    text: Dock left
+    visibility: undocked
+    size: 2,2
+  dock_right:
+    icon: dock-right
+    action: dock right
+    text: Dock right
+    visibility: undocked
+    size: 2,2
+  hide:
+    action: hide
+    size: 4,1
+    icon: chevron-down
+    style: shy
+    text: Hide
